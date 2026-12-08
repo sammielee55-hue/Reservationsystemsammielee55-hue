@@ -1,0 +1,1581 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>仁愛智慧醫療中心 | 醫院掛號預約系統</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    },
+                    colors: {
+                        medical: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            200: '#99f6e4',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            800: '#115e59',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂捲軸與動畫細節 */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .fade-in {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .pulse-ring {
+            animation: pulseRing 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulseRing {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        /* 隱藏行動版橫向捲動條 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col pb-20 md:pb-0">
+
+    <!-- 頂部導覽列 -->
+    <header class="bg-white/90 backdrop-blur-md border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- 品牌識別 -->
+            <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('triage')">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-medical-500 to-cyan-600 flex items-center justify-center text-white shadow-md shadow-medical-500/20 shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">仁愛智慧醫療中心</h1>
+                    <p class="text-xs text-slate-500 font-medium">醫院掛號預約系統 v1.0</p>
+                </div>
+            </div>
+
+            <!-- 桌面版頁籤導覽 -->
+            <nav class="hidden md:flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button id="nav-desktop-triage" onclick="switchTab('triage')" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2">
+                    <span>AI 智慧導診</span>
+                </button>
+                <button id="nav-desktop-book" onclick="switchTab('book')" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2">
+                    <span>線上掛號</span>
+                </button>
+                <button id="nav-desktop-queue" onclick="switchTab('queue')" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2">
+                    <span>看診進度</span>
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-ring"></span>
+                </button>
+                <button id="nav-desktop-records" onclick="switchTab('records')" class="nav-btn px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2">
+                    <span>我的掛號</span>
+                    <span id="desktop-records-badge" class="hidden px-1.5 py-0.5 text-xs rounded-full bg-medical-600 text-white font-bold">0</span>
+                </button>
+            </nav>
+
+            <!-- 同步狀態顯示 -->
+            <div class="flex items-center gap-2">
+                <div id="sync-status-pill" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-medium text-slate-600">
+                    <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="sync-text" class="hidden sm:inline">連線初始化中...</span>
+                    <span id="sync-text-mobile" class="sm:hidden">連線中</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- ========================================== -->
+        <!-- 頁籤 1: AI 智慧症狀導診 (Gemini API) -->
+        <!-- ========================================== -->
+        <section id="view-triage" class="tab-view fade-in space-y-6">
+            <!-- Hero Banner -->
+            <div class="bg-gradient-to-br from-medical-700 via-medical-600 to-cyan-700 rounded-3xl p-6 sm:p-8 text-white shadow-xl shadow-medical-700/15 relative overflow-hidden">
+                <div class="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-white/10 blur-2xl pointer-events-none"></div>
+                <div class="absolute right-8 bottom-0 w-32 h-32 rounded-full bg-cyan-300/10 blur-xl pointer-events-none"></div>
+                <div class="relative z-10 max-w-2xl">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-semibold tracking-wide mb-3">
+                        <svg class="w-4 h-4 text-teal-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                        </svg>
+                        Gemini AI 初步症狀導診助理
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-bold mb-2">不確定該掛哪一科？讓 AI 協助您快速分流</h2>
+                    <p class="text-teal-50/90 text-sm sm:text-base leading-relaxed">
+                        請以自然語言描述您的不適症狀、持續時間或部位，系統將即時為您分析建議就診科別、緊急程度與候診前注意事項，避免掛錯科別耗時等待。
+                    </p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- 左側：症狀輸入表單 -->
+                <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div>
+                        <label for="symptom-input" class="block text-sm font-bold text-slate-800 mb-2">
+                            請描述您目前的身體症狀
+                        </label>
+                        <textarea
+                            id="symptom-input"
+                            rows="4"
+                            class="w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-medical-500 focus:border-medical-500 transition-all resize-none text-sm sm:text-base"
+                            placeholder="例如：這兩天一直單側偏頭痛、伴隨輕微噁心想吐，晚上也睡不好..."
+                        ></textarea>
+                    </div>
+
+                    <!-- 快速症狀標籤 -->
+                    <div>
+                        <p class="text-xs font-semibold text-slate-500 mb-2">常見症狀範例（點擊快速帶入）：</p>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="fillSymptomExample('發燒38.5度、喉嚨劇痛、咳嗽有黃痰，持續兩天')" class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-medical-50 hover:text-medical-700 border border-slate-200 hover:border-medical-200 text-xs font-medium text-slate-600 transition-colors">
+                                發燒咳嗽喉嚨痛
+                            </button>
+                            <button type="button" onclick="fillSymptomExample('最近爬樓梯容易胸悶、心悸，偶爾覺得喘不過氣')" class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-medical-50 hover:text-medical-700 border border-slate-200 hover:border-medical-200 text-xs font-medium text-slate-600 transition-colors">
+                                胸悶心悸喘氣
+                            </button>
+                            <button type="button" onclick="fillSymptomExample('打籃球扭傷右腳踝，目前腫脹且踩地會刺痛')" class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-medical-50 hover:text-medical-700 border border-slate-200 hover:border-medical-200 text-xs font-medium text-slate-600 transition-colors">
+                                關節扭傷腫痛
+                            </button>
+                            <button type="button" onclick="fillSymptomExample('手臂跟背部突然冒出大片紅疹，非常搔癢')" class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-medical-50 hover:text-medical-700 border border-slate-200 hover:border-medical-200 text-xs font-medium text-slate-600 transition-colors">
+                                皮膚紅疹搔癢
+                            </button>
+                            <button type="button" onclick="fillSymptomExample('右眼這三天又紅又癢，分泌物變多且有點畏光')" class="px-3 py-1.5 rounded-full bg-slate-100 hover:bg-medical-50 hover:text-medical-700 border border-slate-200 hover:border-medical-200 text-xs font-medium text-slate-600 transition-colors">
+                                眼睛紅癢畏光
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row gap-3 pt-1">
+                        <button
+                            id="btn-analyze-symptom"
+                            onclick="analyzeSymptomsWithAI()"
+                            class="flex-1 bg-medical-600 hover:bg-medical-700 active:scale-[0.99] text-white font-semibold py-3 px-5 rounded-xl shadow-md shadow-medical-600/20 transition-all flex items-center justify-center gap-2"
+                        >
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                            </svg>
+                            <span>開始 AI 症狀導診</span>
+                        </button>
+                        <button
+                            onclick="switchTab('book')"
+                            class="sm:w-auto px-5 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-sm transition-colors"
+                        >
+                            我已知道科別，直接掛號
+                        </button>
+                    </div>
+
+                    <p class="text-xs text-slate-400 leading-relaxed flex items-start gap-1.5">
+                        <svg class="w-4 h-4 shrink-0 mt-0.5 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" />
+                        </svg>
+                        <span>免責聲明：AI 導診僅提供初步分科建議與衛教參考，不具正式醫療診斷效力。若出現意識不清、劇烈胸痛、呼吸困難或大出血等危急狀況，請立即撥打 119 或前往急診。</span>
+                    </p>
+                </div>
+
+                <!-- 右側：AI 導診分析結果卡片 -->
+                <div class="lg:col-span-6">
+                    <!-- 初始空白狀態 -->
+                    <div id="triage-empty" class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center flex flex-col items-center justify-center min-h-[340px]">
+                        <div class="w-16 h-16 rounded-2xl bg-medical-50 text-medical-600 flex items-center justify-center mb-4">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800 mb-1">等待輸入症狀</h3>
+                        <p class="text-sm text-slate-500 max-w-xs">
+                            在左側輸入您的不適情形或點選範例標籤，AI 將為您推薦最適合的門診科別與醫師。
+                        </p>
+                    </div>
+
+                    <!-- 載入中動畫 -->
+                    <div id="triage-loading" class="hidden bg-white rounded-2xl border border-slate-200 p-8 text-center flex flex-col items-center justify-center min-h-[340px] shadow-sm">
+                        <div class="w-12 h-12 border-4 border-medical-100 border-t-medical-600 rounded-full animate-spin mb-4"></div>
+                        <h3 class="text-base font-bold text-slate-800 mb-1">Gemini AI 正在評估您的症狀...</h3>
+                        <p class="text-sm text-slate-500">正在比對院內專科門診與衛教建議，請稍候</p>
+                    </div>
+
+                    <!-- 分析結果呈現 -->
+                    <div id="triage-result" class="hidden bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-md space-y-5 fade-in">
+                        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+                            <div>
+                                <span class="text-xs font-bold uppercase tracking-wider text-medical-600">建議就診科別</span>
+                                <h3 id="res-dept-name" class="text-2xl font-extrabold text-slate-900 mt-0.5">--</h3>
+                            </div>
+                            <span id="res-urgency-badge" class="px-3 py-1 rounded-full text-xs font-bold border">
+                                --
+                            </span>
+                        </div>
+
+                        <div>
+                            <h4 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">AI 初步分科說明</h4>
+                            <p id="res-reasoning" class="text-sm text-slate-700 leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-100"></p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="bg-teal-50/60 rounded-xl p-3.5 border border-teal-100">
+                                <h4 class="text-xs font-bold text-teal-800 mb-2 flex items-center gap-1.5">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    就診前照護建議
+                                </h4>
+                                <ul id="res-care-tips" class="text-xs text-slate-700 space-y-1.5 list-disc list-inside"></ul>
+                            </div>
+                            <div class="bg-sky-50/60 rounded-xl p-3.5 border border-sky-100">
+                                <h4 class="text-xs font-bold text-sky-800 mb-2 flex items-center gap-1.5">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z" />
+                                    </svg>
+                                    看診可主動告知醫師
+                                </h4>
+                                <ul id="res-questions" class="text-xs text-slate-700 space-y-1.5 list-disc list-inside"></ul>
+                            </div>
+                        </div>
+
+                        <button
+                            id="btn-apply-triage"
+                            onclick="applyTriageToBooking()"
+                            class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-3.5 px-5 rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+                        >
+                            <span>一鍵帶入「<span id="btn-apply-dept-label">科別</span>」進行線上掛號</span>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 頁籤 2: 線上掛號預約 -->
+        <!-- ========================================== -->
+        <section id="view-book" class="tab-view hidden fade-in space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">線上門診掛號預約</h2>
+                    <p class="text-sm text-slate-500 mt-1">請依序選擇科別、醫師診次並填寫基本資料，系統將即時配發看診號碼。</p>
+                </div>
+                <button onclick="switchTab('triage')" class="text-xs font-semibold text-medical-600 hover:text-medical-700 flex items-center gap-1 self-start sm:self-auto">
+                    <span>不確定科別？使用 AI 導診</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- 步驟 1: 選擇科別 -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                <div class="flex items-center gap-2 mb-4">
+                    <span class="w-6 h-6 rounded-full bg-medical-600 text-white text-xs font-bold flex items-center justify-center">1</span>
+                    <h3 class="text-base font-bold text-slate-800">選擇就診科別</h3>
+                </div>
+                <div id="department-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <!-- 由 JS 動態渲染科別卡片 -->
+                </div>
+            </div>
+
+            <!-- 步驟 2 & 3: 選擇醫師診次 + 病患資料 -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <!-- 步驟 2: 選擇日期、時段與醫師 -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-medical-600 text-white text-xs font-bold flex items-center justify-center">2</span>
+                            <h3 class="text-base font-bold text-slate-800">選擇門診日期與醫師</h3>
+                        </div>
+                        <span id="selected-dept-pill" class="px-2.5 py-1 rounded-lg bg-medical-50 text-medical-700 text-xs font-bold">一般內科</span>
+                    </div>
+
+                    <!-- 日期與時段選擇 -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="book-date" class="block text-xs font-semibold text-slate-600 mb-1.5">看診日期</label>
+                            <input type="date" id="book-date" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-medical-500">
+                        </div>
+                        <div>
+                            <label for="book-session" class="block text-xs font-semibold text-slate-600 mb-1.5">看診時段</label>
+                            <select id="book-session" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-medical-500 bg-white">
+                                <option value="上午診 (09:00-12:00)">上午診 (09:00 - 12:00)</option>
+                                <option value="下午診 (14:00-17:00)">下午診 (14:00 - 17:00)</option>
+                                <option value="夜間診 (18:30-21:00)">夜間診 (18:30 - 21:00)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 醫師列表 -->
+                    <div>
+                        <p class="text-xs font-semibold text-slate-600 mb-2.5">請選擇看診醫師：</p>
+                        <div id="doctor-list" class="space-y-3">
+                            <!-- 由 JS 動態渲染醫師卡片 -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 步驟 3: 填寫病患資料並送出 -->
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                    <div class="flex items-center gap-2 mb-4">
+                        <span class="w-6 h-6 rounded-full bg-medical-600 text-white text-xs font-bold flex items-center justify-center">3</span>
+                        <h3 class="text-base font-bold text-slate-800">填寫病患基本資料</h3>
+                    </div>
+
+                    <form id="booking-form" onsubmit="handleBookingSubmit(event)" class="space-y-4">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">病患姓名 <span class="text-rose-500">*</span></label>
+                                <input type="text" id="patient-name" required placeholder="例如：王小明" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-medical-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">就診身分</label>
+                                <select id="patient-visit-type" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-medical-500">
+                                    <option value="複診">複診（曾在本院就醫）</option>
+                                    <option value="初診">初診（首次來院）</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">身分證字號 / 病歷號 <span class="text-rose-500">*</span></label>
+                            <input type="text" id="patient-id-number" required placeholder="例如：A123456789" maxlength="12" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-medical-500">
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">出生年月日 <span class="text-rose-500">*</span></label>
+                                <input type="date" id="patient-dob" required value="1990-01-01" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-medical-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">聯絡手機 <span class="text-rose-500">*</span></label>
+                                <input type="tel" id="patient-phone" required placeholder="0912-345-678" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-medical-500">
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-600 mb-1">症狀簡述 / 備註（選填）</label>
+                            <textarea id="patient-notes" rows="2" placeholder="可簡述主要不適或過敏史，供醫師預先參考..." class="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-medical-500"></textarea>
+                        </div>
+
+                        <!-- 預約摘要盒 -->
+                        <div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200 space-y-1.5 text-xs">
+                            <div class="flex justify-between text-slate-600">
+                                <span>已選診間與醫師：</span>
+                                <span id="summary-doctor" class="font-bold text-slate-900">--</span>
+                            </div>
+                            <div class="flex justify-between text-slate-600">
+                                <span>預計配發看診號：</span>
+                                <span id="summary-next-num" class="font-bold text-medical-700">第 -- 號</span>
+                            </div>
+                        </div>
+
+                        <button
+                            type="submit"
+                            id="btn-submit-booking"
+                            class="w-full bg-medical-600 hover:bg-medical-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-xl shadow-md shadow-medical-600/20 transition-all flex items-center justify-center gap-2"
+                        >
+                            <span>確認送出掛號預約</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 頁籤 3: 即時診間叫號進度 (Firestore 即時監聽) -->
+        <!-- ========================================== -->
+        <section id="view-queue" class="tab-view hidden fade-in space-y-6">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-2xl font-bold text-slate-900">即時診間看診進度</h2>
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500 pulse-ring"></span>
+                            LIVE 即時同步
+                        </span>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-1">即時追蹤各診間目前叫號進度與候診人數，減少現場排隊與交叉感染風險。</p>
+                </div>
+
+                <!-- 模擬叫號控制開關 (方便展示 Firestore 即時同步能力) -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        id="btn-auto-sim"
+                        onclick="toggleAutoSimulation()"
+                        class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-all flex items-center gap-2 shadow-sm"
+                    >
+                        <span id="auto-sim-dot" class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                        <span id="auto-sim-label">開啟自動模擬叫號</span>
+                    </button>
+                    <button
+                        onclick="toggleStaffControls()"
+                        class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-all shadow-sm"
+                    >
+                        醫護端叫號控制
+                    </button>
+                </div>
+            </div>
+
+            <!-- 醫護端模擬叫號提示列 (預設收合) -->
+            <div id="staff-control-banner" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 fade-in">
+                <div class="flex items-start gap-2.5">
+                    <svg class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 110-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.461a20.845 20.845 0 01-1.44-4.282m3.102.069a18.03 18.03 0 01-.59-4.59c0-1.586.205-3.124.59-4.59m0 9.18a23.848 23.848 0 018.835 2.535M10.34 6.66a23.847 23.847 0 008.835-2.535m0 0A23.74 23.74 0 0018.795 3m.38 1.125a23.91 23.91 0 011.014 5.395m-1.014 8.855c-.118.38-.245.754-.38 1.125m.38-1.125a23.91 23.91 0 001.014-5.395m0-3.46c.495.413.811 1.035.811 1.73 0 .695-.316 1.317-.811 1.73m0-3.46a24.347 24.347 0 010 3.46" />
+                    </svg>
+                    <div>
+                        <p class="text-sm font-bold text-amber-900">醫護端模擬模式已啟用</p>
+                        <p class="text-xs text-amber-800">您現在可以點擊下方各診間卡片的「叫下一號」或「重置進度」按鈕，體驗雲端資料庫即時同步更新效果。</p>
+                    </div>
+                </div>
+                <button onclick="resetAllQueues()" class="px-3.5 py-2 rounded-xl bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 text-xs font-bold shrink-0">
+                    重置全部診間進度
+                </button>
+            </div>
+
+            <!-- 診間看板網格 -->
+            <div id="queue-board-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                <!-- 由 JS 動態渲染即時叫號卡片 -->
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 頁籤 4: 我的掛號紀錄 -->
+        <!-- ========================================== -->
+        <section id="view-records" class="tab-view hidden fade-in space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">我的掛號紀錄</h2>
+                    <p class="text-sm text-slate-500 mt-1">檢視您的線上預約清單、電子掛號單，並對照目前診間叫號進度。</p>
+                </div>
+                <button onclick="switchTab('book')" class="px-4 py-2.5 rounded-xl bg-medical-600 hover:bg-medical-700 text-white text-sm font-semibold shadow-sm transition-all self-start sm:self-auto">
+                    + 新增門診掛號
+                </button>
+            </div>
+
+            <div id="records-container" class="space-y-4">
+                <!-- 由 JS 動態渲染 -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 頁尾資訊 (含 PRD 版權與系統識別) -->
+    <footer class="bg-white border-t border-slate-200 mt-auto py-5 px-4 text-center text-xs text-slate-400">
+        <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+            <p>© 2020 TonyStudio (TONY 楊文澤顧問) · 專案創作者：Samantha · 醫院掛號預約系統 PRD v1.0</p>
+            <p class="font-mono text-[11px] text-slate-400">
+                使用者識別碼：<span id="footer-user-id">載入中...</span>
+            </p>
+        </div>
+    </footer>
+
+    <!-- 行動版底部導覽列 -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t border-slate-200 z-30 px-2 py-1.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+        <div class="grid grid-cols-4 gap-1">
+            <button id="nav-mobile-triage" onclick="switchTab('triage')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-medium">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
+                </svg>
+                <span>AI導診</span>
+            </button>
+            <button id="nav-mobile-book" onclick="switchTab('book')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-medium">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
+                </svg>
+                <span>線上掛號</span>
+            </button>
+            <button id="nav-mobile-queue" onclick="switchTab('queue')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-medium relative">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5" />
+                </svg>
+                <span>看診進度</span>
+                <span class="absolute top-1.5 right-5 w-2 h-2 rounded-full bg-emerald-500"></span>
+            </button>
+            <button id="nav-mobile-records" onclick="switchTab('records')" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-medium relative">
+                <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15c1.012 0 1.867.668 2.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25z" />
+                </svg>
+                <span>我的掛號</span>
+                <span id="mobile-records-badge" class="hidden absolute top-1 right-4 px-1.5 py-0.2 text-[10px] rounded-full bg-medical-600 text-white font-bold">0</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ========================================== -->
+    <!-- 自訂彈窗：電子掛號單 Modal -->
+    <!-- ========================================== -->
+    <div id="ticket-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl overflow-hidden fade-in">
+            <div class="bg-gradient-to-r from-medical-600 to-cyan-600 p-5 text-white text-center relative">
+                <button onclick="closeTicketModal()" class="absolute right-4 top-4 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+                <div class="w-12 h-12 rounded-full bg-white/20 mx-auto flex items-center justify-center mb-2">
+                    <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+                    </svg>
+                </div>
+                <h3 class="text-lg font-bold">電子掛號憑證</h3>
+                <p class="text-xs text-teal-100 mt-0.5">仁愛智慧醫療中心 · 線上預約系統</p>
+            </div>
+
+            <div class="p-6 space-y-4">
+                <div class="text-center border-b border-dashed border-slate-200 pb-4">
+                    <p class="text-xs font-semibold text-slate-500">您的看診號碼</p>
+                    <p id="modal-ticket-num" class="text-5xl font-extrabold text-medical-600 tracking-tight my-1">#--</p>
+                    <span id="modal-ticket-room" class="inline-block px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">--</span>
+                </div>
+
+                <div class="space-y-2.5 text-sm">
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">掛號編號</span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="modal-booking-code" class="font-mono font-bold text-slate-800">--</span>
+                            <button onclick="copyBookingCode()" class="text-xs px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium">複製</button>
+                        </div>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">看診科別 / 醫師</span>
+                        <span id="modal-dept-doc" class="font-bold text-slate-800">--</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">預約時段</span>
+                        <span id="modal-date-session" class="font-semibold text-slate-800">--</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span class="text-slate-500">病患姓名</span>
+                        <span id="modal-patient-name" class="font-semibold text-slate-800">--</span>
+                    </div>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-100 rounded-xl p-3 text-xs text-amber-800 leading-relaxed">
+                    請於叫號前 3 號攜帶健保卡至診間插卡報到。您可隨時於「看診進度」頁面追蹤即時叫號狀況。
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 pt-1">
+                    <button onclick="closeTicketModal(); switchTab('queue');" class="py-2.5 px-4 rounded-xl bg-medical-600 hover:bg-medical-700 text-white text-sm font-semibold transition-colors">
+                        查看即時進度
+                    </button>
+                    <button onclick="closeTicketModal(); switchTab('records');" class="py-2.5 px-4 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-colors">
+                        前往我的掛號
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 自訂彈窗：取消掛號確認 Modal (取代 confirm) -->
+    <!-- ========================================== -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl space-y-4 fade-in">
+            <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+                </svg>
+            </div>
+            <div class="text-center">
+                <h3 class="text-lg font-bold text-slate-900">確定要取消此筆掛號嗎？</h3>
+                <p id="confirm-modal-desc" class="text-sm text-slate-500 mt-1">取消後該看診號次將無法恢復，若需看診請重新預約。</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3 pt-2">
+                <button onclick="closeConfirmModal()" class="py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50">
+                    保留預約
+                </button>
+                <button id="btn-confirm-cancel" onclick="executeCancelAppointment()" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-semibold text-sm shadow-sm">
+                    確認取消
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- Toast 通知訊息容器 (取代 alert) -->
+    <!-- ========================================== -->
+    <div id="toast-container" class="fixed top-20 right-4 z-50 space-y-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- ========================================== -->
+    <!-- 應用程式核心邏輯 (Firebase + Gemini API) -->
+    <!-- ========================================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, addDoc, updateDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // 1. 醫院靜態基礎資料 (科別與醫師)
+        // ==========================================
+        const DEPARTMENTS = [
+            { id: 'internal', name: '一般內科', desc: '感冒發燒、腸胃不適、慢性病', icon: '🩺' },
+            { id: 'cardiology', name: '心臟內科', desc: '胸悶心悸、高血壓、心律不整', icon: '❤️' },
+            { id: 'neurology', name: '神經內科', desc: '偏頭痛、頭暈失眠、手腳麻木', icon: '🧠' },
+            { id: 'orthopedics', name: '骨科', desc: '關節腫痛、扭傷骨折、下背痛', icon: '🦴' },
+            { id: 'dermatology', name: '皮膚科', desc: '過敏紅疹、濕疹痘痘、皮膚發炎', icon: '✨' },
+            { id: 'ent', name: '耳鼻喉科', desc: '過敏性鼻炎、耳鳴、喉嚨發炎', icon: '👂' },
+            { id: 'ophthalmology', name: '眼科', desc: '眼睛紅癢、視力模糊、乾眼症', icon: '👁️' },
+            { id: 'pediatrics', name: '小兒科', desc: '兒童發燒、預防接種、成長評估', icon: '🧸' }
+        ];
+
+        const DOCTORS = [
+            { id: 'doc-101', clinicRoom: '101診', deptId: 'internal', name: '陳志明 主任', title: '一般內科主治醫師', specialty: '呼吸道感染、高血壓、糖尿病', initialCurrent: 12, initialTotal: 24 },
+            { id: 'doc-102', clinicRoom: '102診', deptId: 'internal', name: '林雅婷 醫師', title: '內科專科醫師', specialty: '腸胃道疾病、一般內科、健檢諮詢', initialCurrent: 8, initialTotal: 15 },
+            { id: 'doc-201', clinicRoom: '201診', deptId: 'cardiology', name: '張家豪 教授', title: '心臟血管中心主任', specialty: '胸痛胸悶、心律不整、冠心病', initialCurrent: 15, initialTotal: 22 },
+            { id: 'doc-205', clinicRoom: '205診', deptId: 'neurology', name: '蘇怡君 醫師', title: '神經內科主治醫師', specialty: '偏頭痛、睡眠障礙、眩暈症', initialCurrent: 9, initialTotal: 18 },
+            { id: 'doc-301', clinicRoom: '301診', deptId: 'orthopedics', name: '李國華 醫師', title: '骨科部副主任', specialty: '運動傷害、關節退化、脊椎保健', initialCurrent: 19, initialTotal: 28 },
+            { id: 'doc-304', clinicRoom: '304診', deptId: 'dermatology', name: '許佩珊 醫師', title: '皮膚科主治醫師', specialty: '異位性皮膚炎、蕁麻疹、青春痘', initialCurrent: 11, initialTotal: 20 },
+            { id: 'doc-401', clinicRoom: '401診', deptId: 'ent', name: '王建宏 醫師', title: '耳鼻喉科主治醫師', specialty: '鼻竇炎、眩暈耳鳴、聲帶沙啞', initialCurrent: 14, initialTotal: 25 },
+            { id: 'doc-403', clinicRoom: '403診', deptId: 'ophthalmology', name: '吳佳穎 醫師', title: '眼科主治醫師', specialty: '乾眼症、結膜炎、白內障評估', initialCurrent: 7, initialTotal: 14 },
+            { id: 'doc-501', clinicRoom: '501診', deptId: 'pediatrics', name: '黃冠宇 醫師', title: '小兒科主治醫師', specialty: '小兒感冒發燒、過敏氣喘、疫苗', initialCurrent: 10, initialTotal: 19 }
+        ];
+
+        // ==========================================
+        // 2. 全域狀態管理
+        // ==========================================
+        let app, db, auth;
+        let currentUser = null;
+        let useCloudStorage = false;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'hospital-registration-v1';
+
+        const state = {
+            activeTab: 'triage',
+            selectedDeptId: 'internal',
+            selectedDoctorId: 'doc-101',
+            queues: {},          // { [doctorId]: { currentNumber, totalRegistered, status, updatedAt } }
+            appointments: [],    // 個人掛號紀錄陣列
+            lastTriageResult: null,
+            staffControlsOpen: false,
+            autoSimTimer: null,
+            pendingCancelId: null,
+            currentModalCode: ''
+        };
+
+        // 初始化預設本地叫號狀態 (供雲端尚未回傳或離線降級時使用)
+        DOCTORS.forEach(doc => {
+            state.queues[doc.id] = {
+                doctorId: doc.id,
+                clinicRoom: doc.clinicRoom,
+                deptId: doc.deptId,
+                doctorName: doc.name,
+                currentNumber: doc.initialCurrent,
+                totalRegistered: doc.initialTotal,
+                status: '看診中'
+            };
+        });
+
+        // ==========================================
+        // 3. Firebase 初始化與即時監聽 (遵守所有規則)
+        // ==========================================
+        async function initFirebase() {
+            try {
+                const rawConfig = typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+                if (!rawConfig) {
+                    throw new Error('未偵測到雲端設定，切換為單機示範模式');
+                }
+                const firebaseConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig;
+                app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // RULE 3: 先完成驗證，再執行任何 Firestore 查詢
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                currentUser = auth.currentUser;
+                if (!currentUser) throw new Error('驗證未能取得使用者物件');
+
+                useCloudStorage = true;
+                updateSyncIndicator(true, '雲端即時同步中');
+                document.getElementById('footer-user-id').textContent = currentUser.uid;
+
+                // 啟動 Firestore 即時監聽
+                subscribeClinicQueues();
+                subscribeUserAppointments();
+            } catch (err) {
+                console.warn('Firebase 初始化降級處理:', err.message);
+                useCloudStorage = false;
+                const fallbackId = 'local-' + Math.random().toString(36).slice(2, 10);
+                document.getElementById('footer-user-id').textContent = fallbackId + ' (示範模式)';
+                updateSyncIndicator(false, '本機示範模式');
+                renderAllViews();
+            }
+        }
+
+        function updateSyncIndicator(isOnline, label) {
+            const dot = document.getElementById('sync-dot');
+            const text = document.getElementById('sync-text');
+            const textMobile = document.getElementById('sync-text-mobile');
+            if (isOnline) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-ring';
+                text.textContent = label;
+                textMobile.textContent = '同步中';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                text.textContent = label;
+                textMobile.textContent = '示範模式';
+            }
+        }
+
+        // RULE 1 & 2: 訂閱公共診間叫號集合
+        function subscribeClinicQueues() {
+            if (!currentUser || !useCloudStorage) return;
+            const queuesColRef = collection(db, 'artifacts', appId, 'public', 'data', 'clinicQueues');
+            onSnapshot(
+                queuesColRef,
+                async (snapshot) => {
+                    if (snapshot.empty) {
+                        // 初次建立預設診間叫號資料至雲端
+                        await seedInitialQueuesToCloud();
+                        return;
+                    }
+                    snapshot.forEach((docSnap) => {
+                        const data = docSnap.data();
+                        if (data && docSnap.id) {
+                            state.queues[docSnap.id] = {
+                                ...state.queues[docSnap.id],
+                                ...data
+                            };
+                        }
+                    });
+                    renderAllViews();
+                },
+                (error) => {
+                    console.error('診間進度監聽錯誤:', error);
+                    showToast('即時進度連線異常，請稍後再試', 'error');
+                }
+            );
+        }
+
+        async function seedInitialQueuesToCloud() {
+            if (!currentUser || !useCloudStorage) return;
+            try {
+                for (const d of DOCTORS) {
+                    const qDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'clinicQueues', d.id);
+                    await setDoc(qDocRef, {
+                        doctorId: d.id,
+                        clinicRoom: d.clinicRoom,
+                        deptId: d.deptId,
+                        doctorName: d.name,
+                        currentNumber: d.initialCurrent,
+                        totalRegistered: d.initialTotal,
+                        status: '看診中',
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                }
+            } catch (err) {
+                console.error('初始化診間資料失敗:', err);
+            }
+        }
+
+        // RULE 1 & 2: 訂閱個人掛號紀錄集合 (不在 Firestore 使用 orderBy，於 JS 記憶體排序)
+        function subscribeUserAppointments() {
+            if (!currentUser || !useCloudStorage) return;
+            const apptColRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'appointments');
+            onSnapshot(
+                apptColRef,
+                (snapshot) => {
+                    const list = [];
+                    snapshot.forEach((docSnap) => {
+                        list.push({ id: docSnap.id, ...docSnap.data() });
+                    });
+                    // 在前端記憶體依建立時間由新到舊排序
+                    list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                    state.appointments = list;
+                    renderAllViews();
+                },
+                (error) => {
+                    console.error('掛號紀錄監聽錯誤:', error);
+                    showToast('讀取掛號紀錄失敗', 'error');
+                }
+            );
+        }
+
+        // ==========================================
+        // 4. Gemini API AI 智慧症狀導診
+        // ==========================================
+        async function callGeminiWithBackoff(payload, retries = 3) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            let delay = 1000;
+            for (let attempt = 0; attempt <= retries; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (err) {
+                    if (attempt === retries) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        window.fillSymptomExample = function(text) {
+            const input = document.getElementById('symptom-input');
+            input.value = text;
+            input.focus();
+        };
+
+        window.analyzeSymptomsWithAI = async function() {
+            const symptomText = document.getElementById('symptom-input').value.trim();
+            if (!symptomText) {
+                showToast('請先輸入您的症狀描述或點選範例標籤', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btn-analyze-symptom');
+            const emptyEl = document.getElementById('triage-empty');
+            const loadingEl = document.getElementById('triage-loading');
+            const resultEl = document.getElementById('triage-result');
+
+            btn.disabled = true;
+            btn.classList.add('opacity-60', 'cursor-not-allowed');
+            emptyEl.classList.add('hidden');
+            resultEl.classList.add('hidden');
+            loadingEl.classList.remove('hidden');
+
+            const deptListStr = DEPARTMENTS.map(d => `${d.id} (${d.name}: ${d.desc})`).join('\n');
+            const systemInstruction = `你是一位專業、親切的台灣醫院線上導診護理師。請根據病患的症狀描述，從以下院內科別清單中選出最適合的一個科別，並以繁體中文回覆結構化 JSON。
+院內可選科別 ID 與名稱：
+${deptListStr}
+
+規則：
+1. recommendedDepartmentId 必須嚴格為上述英文 ID 之一。
+2. urgencyLevel 只能是「一般門診」、「建議儘速就醫」或「緊急（建議立即急診）」三者之一。
+3. reasoning 請用 2~3 句淺顯易懂、同理心的繁體中文說明為何推薦此科別。
+4. careTips 提供 2~3 條具體、安全的就診前自我照護建議。
+5. suggestedQuestions 提供 2 條看診時可主動向醫師說明或詢問的重點。`;
+
+            const payload = {
+                contents: [{ parts: [{ text: `病患症狀描述：${symptomText}` }] }],
+                systemInstruction: { parts: [{ text: systemInstruction }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            recommendedDepartmentId: { type: "STRING" },
+                            recommendedDepartmentName: { type: "STRING" },
+                            urgencyLevel: { type: "STRING" },
+                            reasoning: { type: "STRING" },
+                            careTips: { type: "ARRAY", items: { type: "STRING" } },
+                            suggestedQuestions: { type: "ARRAY", items: { type: "STRING" } }
+                        },
+                        required: [
+                            "recommendedDepartmentId",
+                            "recommendedDepartmentName",
+                            "urgencyLevel",
+                            "reasoning",
+                            "careTips",
+                            "suggestedQuestions"
+                        ]
+                    }
+                }
+            };
+
+            try {
+                const data = await callGeminiWithBackoff(payload);
+                const rawJson = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawJson) throw new Error('AI 未回傳有效內容');
+
+                const parsed = JSON.parse(rawJson);
+                const validDept = DEPARTMENTS.find(d => d.id === parsed.recommendedDepartmentId) || DEPARTMENTS[0];
+
+                state.lastTriageResult = {
+                    ...parsed,
+                    recommendedDepartmentId: validDept.id,
+                    recommendedDepartmentName: validDept.name,
+                    originalSymptom: symptomText
+                };
+
+                renderTriageResult(state.lastTriageResult);
+                showToast('AI 症狀導診分析完成！', 'success');
+            } catch (err) {
+                console.error('Gemini API 呼叫失敗:', err);
+                // 友善降級：關鍵字比對以確保體驗不中斷
+                const fallback = runLocalFallbackTriage(symptomText);
+                state.lastTriageResult = fallback;
+                renderTriageResult(fallback);
+                showToast('AI 服務忙碌中，已為您切換為快速規則導診', 'warning');
+            } finally {
+                loadingEl.classList.add('hidden');
+                resultEl.classList.remove('hidden');
+                btn.disabled = false;
+                btn.classList.remove('opacity-60', 'cursor-not-allowed');
+            }
+        };
+
+        function runLocalFallbackTriage(text) {
+            let deptId = 'internal';
+            let urgency = '一般門診';
+            if (/胸悶|心悸|喘|心臟|血壓/.test(text)) {
+                deptId = 'cardiology';
+                urgency = '建議儘速就醫';
+            } else if (/頭痛|偏頭痛|頭暈|失眠|手腳麻/.test(text)) {
+                deptId = 'neurology';
+            } else if (/扭傷|腳踝|膝蓋|骨|關節|腰痛|背痛/.test(text)) {
+                deptId = 'orthopedics';
+            } else if (/紅疹|皮膚|癢|濕疹|痘/.test(text)) {
+                deptId = 'dermatology';
+            } else if (/耳|鼻|喉嚨|鼻塞/.test(text)) {
+                deptId = 'ent';
+            } else if (/眼|視力|畏光/.test(text)) {
+                deptId = 'ophthalmology';
+            } else if (/小孩|兒童|寶寶|幼兒/.test(text)) {
+                deptId = 'pediatrics';
+            }
+            const dept = DEPARTMENTS.find(d => d.id === deptId) || DEPARTMENTS[0];
+            return {
+                recommendedDepartmentId: dept.id,
+                recommendedDepartmentName: dept.name,
+                urgencyLevel: urgency,
+                reasoning: `根據您描述的「${text.slice(0, 24)}${text.length > 24 ? '...' : ''}」相關症狀，建議優先掛號「${dept.name}」由專科醫師進行詳細檢查與評估。`,
+                careTips: ['看診前請多休息並補充適當水分', '記錄症狀發作的時間與頻率，避免自行服用不明藥物'],
+                suggestedQuestions: ['此症狀是否需要進一步安排儀器或抽血檢查？', '日常飲食與作息上有哪些需要特別注意的地方？'],
+                originalSymptom: text
+            };
+        }
+
+        function renderTriageResult(res) {
+            document.getElementById('res-dept-name').textContent = res.recommendedDepartmentName;
+            document.getElementById('res-reasoning').textContent = res.reasoning;
+            document.getElementById('btn-apply-dept-label').textContent = res.recommendedDepartmentName;
+
+            const badge = document.getElementById('res-urgency-badge');
+            badge.textContent = res.urgencyLevel;
+            if (res.urgencyLevel.includes('緊急')) {
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold border bg-rose-50 text-rose-700 border-rose-200';
+            } else if (res.urgencyLevel.includes('儘速')) {
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold border bg-amber-50 text-amber-700 border-amber-200';
+            } else {
+                badge.className = 'px-3 py-1 rounded-full text-xs font-bold border bg-emerald-50 text-emerald-700 border-emerald-200';
+            }
+
+            const tipsEl = document.getElementById('res-care-tips');
+            tipsEl.innerHTML = (res.careTips || []).map(tip => `<li>${escapeHtml(tip)}</li>`).join('');
+
+            const qEl = document.getElementById('res-questions');
+            qEl.innerHTML = (res.suggestedQuestions || []).map(q => `<li>${escapeHtml(q)}</li>`).join('');
+        }
+
+        window.applyTriageToBooking = function() {
+            if (!state.lastTriageResult) return;
+            selectDepartment(state.lastTriageResult.recommendedDepartmentId);
+            const notesInput = document.getElementById('patient-notes');
+            if (notesInput && state.lastTriageResult.originalSymptom) {
+                notesInput.value = `[AI導診摘要] ${state.lastTriageResult.originalSymptom}`;
+            }
+            switchTab('book');
+            showToast(`已為您自動選取「${state.lastTriageResult.recommendedDepartmentName}」`, 'success');
+        };
+
+        // ==========================================
+        // 5. 線上掛號預約流程
+        // ==========================================
+        window.selectDepartment = function(deptId) {
+            state.selectedDeptId = deptId;
+            const matchingDoctors = DOCTORS.filter(d => d.deptId === deptId);
+            if (matchingDoctors.length > 0) {
+                state.selectedDoctorId = matchingDoctors[0].id;
+            }
+            renderBookingSection();
+        };
+
+        window.selectDoctor = function(doctorId) {
+            state.selectedDoctorId = doctorId;
+            renderBookingSection();
+        };
+
+        window.handleBookingSubmit = async function(e) {
+            e.preventDefault();
+            const doctor = DOCTORS.find(d => d.id === state.selectedDoctorId);
+            const dept = DEPARTMENTS.find(d => d.id === state.selectedDeptId);
+            if (!doctor || !dept) return;
+
+            const patientName = document.getElementById('patient-name').value.trim();
+            const visitType = document.getElementById('patient-visit-type').value;
+            const idNumber = document.getElementById('patient-id-number').value.trim().toUpperCase();
+            const dob = document.getElementById('patient-dob').value;
+            const phone = document.getElementById('patient-phone').value.trim();
+            const notes = document.getElementById('patient-notes').value.trim();
+            const bookDate = document.getElementById('book-date').value;
+            const bookSession = document.getElementById('book-session').value;
+
+            if (!patientName || !idNumber || !phone) {
+                showToast('請完整填寫必填的病患基本資料', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('btn-submit-booking');
+            btn.disabled = true;
+            btn.textContent = '正在為您配號預約...';
+
+            try {
+                const currentQueue = state.queues[doctor.id] || { currentNumber: doctor.initialCurrent, totalRegistered: doctor.initialTotal };
+                const assignedNumber = (currentQueue.totalRegistered || 0) + 1;
+                const bookingCode = 'REG-' + Date.now().toString().slice(-6);
+
+                const newAppointment = {
+                    bookingCode,
+                    deptId: dept.id,
+                    deptName: dept.name,
+                    doctorId: doctor.id,
+                    doctorName: doctor.name,
+                    clinicRoom: doctor.clinicRoom,
+                    date: bookDate,
+                    session: bookSession,
+                    assignedNumber,
+                    patientName,
+                    visitType,
+                    idNumber,
+                    dob,
+                    phone,
+                    notes,
+                    status: '已預約',
+                    createdAt: Date.now()
+                };
+
+                if (useCloudStorage && currentUser) {
+                    // 寫入個人掛號紀錄
+                    const apptColRef = collection(db, 'artifacts', appId, 'users', currentUser.uid, 'appointments');
+                    await addDoc(apptColRef, newAppointment);
+
+                    // 同步更新診間總掛號人數
+                    const qDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'clinicQueues', doctor.id);
+                    await setDoc(qDocRef, {
+                        totalRegistered: assignedNumber,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                } else {
+                    // 本機示範模式
+                    newAppointment.id = 'local-' + Date.now();
+                    state.appointments.unshift(newAppointment);
+                    state.queues[doctor.id].totalRegistered = assignedNumber;
+                    renderAllViews();
+                }
+
+                // 清空備註並顯示電子掛號單 Modal
+                document.getElementById('patient-notes').value = '';
+                openTicketModal(newAppointment);
+                showToast(`掛號成功！您的看診號碼為第 ${assignedNumber} 號`, 'success');
+            } catch (err) {
+                console.error('掛號預約寫入失敗:', err);
+                showToast('掛號送出失敗，請稍後再試', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = '確認送出掛號預約';
+            }
+        };
+
+        // ==========================================
+        // 6. 即時診間叫號模擬與控制
+        // ==========================================
+        window.toggleStaffControls = function() {
+            state.staffControlsOpen = !state.staffControlsOpen;
+            const banner = document.getElementById('staff-control-banner');
+            banner.classList.toggle('hidden', !state.staffControlsOpen);
+            renderQueueBoard();
+        };
+
+        window.callNextNumber = async function(doctorId) {
+            const q = state.queues[doctorId];
+            if (!q) return;
+
+            const nextNum = q.currentNumber < q.totalRegistered ? q.currentNumber + 1 : q.currentNumber;
+            if (nextNum === q.currentNumber) {
+                showToast(`${q.clinicRoom} 已看診至最後一號 (#${q.totalRegistered})`, 'info');
+                return;
+            }
+
+            if (useCloudStorage && currentUser) {
+                try {
+                    const qDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'clinicQueues', doctorId);
+                    await setDoc(qDocRef, {
+                        currentNumber: nextNum,
+                        updatedAt: Date.now()
+                    }, { merge: true });
+                } catch (err) {
+                    console.error('更新叫號失敗:', err);
+                    showToast('叫號更新失敗', 'error');
+                }
+            } else {
+                state.queues[doctorId].currentNumber = nextNum;
+                renderAllViews();
+            }
+        };
+
+        window.resetAllQueues = async function() {
+            if (useCloudStorage && currentUser) {
+                await seedInitialQueuesToCloud();
+                showToast('已重置所有診間的雲端叫號進度', 'success');
+            } else {
+                DOCTORS.forEach(d => {
+                    state.queues[d.id].currentNumber = d.initialCurrent;
+                    state.queues[d.id].totalRegistered = d.initialTotal;
+                });
+                renderAllViews();
+                showToast('已重置所有診間的示範叫號進度', 'success');
+            }
+        };
+
+        window.toggleAutoSimulation = function() {
+            const dot = document.getElementById('auto-sim-dot');
+            const label = document.getElementById('auto-sim-label');
+
+            if (state.autoSimTimer) {
+                clearInterval(state.autoSimTimer);
+                state.autoSimTimer = null;
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-300';
+                label.textContent = '開啟自動模擬叫號';
+                showToast('已停止自動模擬叫號', 'info');
+            } else {
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-ring';
+                label.textContent = '停止自動模擬叫號';
+                showToast('已啟動自動模擬叫號（每 4 秒隨機診間推進）', 'success');
+                state.autoSimTimer = setInterval(() => {
+                    const eligible = DOCTORS.filter(d => {
+                        const q = state.queues[d.id];
+                        return q && q.currentNumber < q.totalRegistered;
+                    });
+                    if (eligible.length > 0) {
+                        const pick = eligible[Math.floor(Math.random() * eligible.length)];
+                        window.callNextNumber(pick.id);
+                    }
+                }, 4000);
+            }
+        };
+
+        // ==========================================
+        // 7. 取消掛號與電子票券彈窗
+        // ==========================================
+        window.promptCancelAppointment = function(apptId, descText) {
+            state.pendingCancelId = apptId;
+            document.getElementById('confirm-modal-desc').textContent = descText;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+        };
+
+        window.closeConfirmModal = function() {
+            state.pendingCancelId = null;
+            document.getElementById('confirm-modal').classList.add('hidden');
+        };
+
+        window.executeCancelAppointment = async function() {
+            const apptId = state.pendingCancelId;
+            if (!apptId) return;
+
+            try {
+                if (useCloudStorage && currentUser) {
+                    const apptRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'appointments', apptId);
+                    await updateDoc(apptRef, { status: '已取消', cancelledAt: Date.now() });
+                } else {
+                    const found = state.appointments.find(a => a.id === apptId);
+                    if (found) found.status = '已取消';
+                    renderAllViews();
+                }
+                showToast('已成功取消該筆掛號預約', 'info');
+            } catch (err) {
+                console.error('取消掛號失敗:', err);
+                showToast('取消失敗，請稍後再試', 'error');
+            } finally {
+                closeConfirmModal();
+            }
+        };
+
+        window.openTicketModal = function(appt) {
+            state.currentModalCode = appt.bookingCode;
+            document.getElementById('modal-ticket-num').textContent = `#${appt.assignedNumber}`;
+            document.getElementById('modal-ticket-room').textContent = `${appt.clinicRoom} · ${appt.deptName}`;
+            document.getElementById('modal-booking-code').textContent = appt.bookingCode;
+            document.getElementById('modal-dept-doc').textContent = `${appt.deptName} / ${appt.doctorName}`;
+            document.getElementById('modal-date-session').textContent = `${appt.date} ${appt.session}`;
+            document.getElementById('modal-patient-name').textContent = `${appt.patientName} (${appt.visitType})`;
+            document.getElementById('ticket-modal').classList.remove('hidden');
+        };
+
+        window.openTicketById = function(apptId) {
+            const appt = state.appointments.find(a => a.id === apptId);
+            if (appt) openTicketModal(appt);
+        };
+
+        window.closeTicketModal = function() {
+            document.getElementById('ticket-modal').classList.add('hidden');
+        };
+
+        window.copyBookingCode = function() {
+            if (!state.currentModalCode) return;
+            const tempInput = document.createElement('textarea');
+            tempInput.value = state.currentModalCode;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand('copy');
+                showToast(`已複製掛號編號：${state.currentModalCode}`, 'success');
+            } catch (err) {
+                showToast('複製失敗，請手動選取編號', 'error');
+            }
+            document.body.removeChild(tempInput);
+        };
+
+        // ==========================================
+        // 8. UI 渲染函式
+        // ==========================================
+        function renderAllViews() {
+            renderBookingSection();
+            renderQueueBoard();
+            renderRecordsList();
+            updateRecordBadges();
+        }
+
+        function renderBookingSection() {
+            // 渲染科別卡片
+            const deptGrid = document.getElementById('department-grid');
+            deptGrid.innerHTML = DEPARTMENTS.map(dept => {
+                const isSelected = dept.id === state.selectedDeptId;
+                return `
+                    <button
+                        type="button"
+                        onclick="selectDepartment('${dept.id}')"
+                        class="text-left p-3.5 rounded-xl border transition-all ${
+                            isSelected
+                                ? 'bg-medical-50 border-medical-500 ring-2 ring-medical-500/20 shadow-sm'
+                                : 'bg-white border-slate-200 hover:border-medical-300 hover:bg-slate-50'
+                        }"
+                    >
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="text-xl">${dept.icon}</span>
+                            ${isSelected ? '<span class="w-2 h-2 rounded-full bg-medical-600"></span>' : ''}
+                        </div>
+                        <div class="font-bold text-sm ${isSelected ? 'text-medical-800' : 'text-slate-800'}">${dept.name}</div>
+                        <div class="text-[11px] text-slate-500 line-clamp-1 mt-0.5">${dept.desc}</div>
+                    </button>
+                `;
+            }).join('');
+
+            // 更新目前選中科別標籤
+            const currentDept = DEPARTMENTS.find(d => d.id === state.selectedDeptId);
+            document.getElementById('selected-dept-pill').textContent = currentDept ? currentDept.name : '';
+
+            // 渲染該科別醫師列表
+            const matchingDoctors = DOCTORS.filter(d => d.deptId === state.selectedDeptId);
+            const docListEl = document.getElementById('doctor-list');
+            docListEl.innerHTML = matchingDoctors.map(doc => {
+                const isSelected = doc.id === state.selectedDoctorId;
+                const q = state.queues[doc.id] || { currentNumber: doc.initialCurrent, totalRegistered: doc.initialTotal };
+                const waitingCount = Math.max(0, q.totalRegistered - q.currentNumber);
+                return `
+                    <div
+                        onclick="selectDoctor('${doc.id}')"
+                        class="cursor-pointer p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            isSelected
+                                ? 'bg-medical-50/70 border-medical-500 ring-2 ring-medical-500/20'
+                                : 'bg-white border-slate-200 hover:border-slate-300'
+                        }"
+                    >
+                        <div class="flex items-start gap-3">
+                            <div class="w-11 h-11 rounded-xl ${isSelected ? 'bg-medical-600 text-white' : 'bg-slate-100 text-slate-600'} font-bold flex items-center justify-center shrink-0 text-sm">
+                                ${doc.name.slice(0, 1)}
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-bold text-slate-900">${doc.name}</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-semibold">${doc.clinicRoom}</span>
+                                </div>
+                                <p class="text-xs text-slate-500 mt-0.5">${doc.title}</p>
+                                <p class="text-xs text-slate-600 mt-1">專長：${doc.specialty}</p>
+                            </div>
+                        </div>
+                        <div class="flex sm:flex-col items-center sm:items-end justify-between border-t sm:border-t-0 border-slate-100 pt-2 sm:pt-0 shrink-0">
+                            <span class="text-xs font-semibold text-slate-500">目前看診 #${q.currentNumber}</span>
+                            <span class="text-xs font-bold ${waitingCount > 10 ? 'text-amber-600' : 'text-emerald-600'} mt-0.5">
+                                前方約 ${waitingCount} 人候診
+                            </span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // 更新表單預約摘要
+            const selDoc = DOCTORS.find(d => d.id === state.selectedDoctorId);
+            if (selDoc) {
+                const q = state.queues[selDoc.id] || { totalRegistered: selDoc.initialTotal };
+                document.getElementById('summary-doctor').textContent = `${selDoc.clinicRoom} · ${selDoc.name}`;
+                document.getElementById('summary-next-num').textContent = `第 ${q.totalRegistered + 1} 號`;
+            }
+        }
+
+        function renderQueueBoard() {
+            const grid = document.getElementById('queue-board-grid');
+            // 找出使用者目前有效的掛號對應診間
+            const activeApptsByDoc = {};
+            state.appointments
+                .filter(a => a.status === '已預約')
+                .forEach(a => {
+                    if (!activeApptsByDoc[a.doctorId]) activeApptsByDoc[a.doctorId] = a;
+                });
+
+            grid.innerHTML = DOCTORS.map(doc => {
+                const dept = DEPARTMENTS.find(d => d.id === doc.deptId);
+                const q = state.queues[doc.id] || { currentNumber: doc.initialCurrent, totalRegistered: doc.initialTotal, status: '看診中' };
+                const waiting = Math.max(0, q.totalRegistered - q.currentNumber);
+                const myAppt = activeApptsByDoc[doc.id];
+                const myAhead = myAppt ? myAppt.assignedNumber - q.currentNumber : null;
+
+                let myBannerHtml = '';
+                if (myAppt) {
+                    if (myAhead <= 0) {
+                        myBannerHtml = `<div class="mt-3 px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold text-center">您的號碼 #${myAppt.assignedNumber} 已到號或過號，請洽診間護理師</div>`;
+                    } else if (myAhead <= 3) {
+                        myBannerHtml = `<div class="mt-3 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold text-center">您的號碼 #${myAppt.assignedNumber} · 即將輪到您（前方 ${myAhead} 人）</div>`;
+                    } else {
+                        myBannerHtml = `<div class="mt-3 px-3 py-2 rounded-xl bg-medical-50 border border-medical-200 text-medical-800 text-xs font-bold text-center">您的號碼 #${myAppt.assignedNumber} · 前方還有 ${myAhead} 人</div>`;
+                    }
+                }
+
+                return `
+                    <div class="bg-white rounded-2xl border ${myAppt ? 'border-medical-400 ring-2 ring-medical-500/15' : 'border-slate-200'} p-5 shadow-sm flex flex-col justify-between transition-all">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold">${doc.clinicRoom}</span>
+                                <span class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                    ${q.status || '看診中'}
+                                </span>
+                            </div>
+
+                            <div class="mb-3">
+                                <p class="text-xs font-semibold text-medical-600">${dept ? dept.name : ''}</p>
+                                <h3 class="text-base font-bold text-slate-900">${doc.name}</h3>
+                            </div>
+
+                            <!-- 數位叫號顯示器 -->
+                            <div class="bg-slate-900 rounded-2xl p-4 text-center relative overflow-hidden">
+                                <p class="text-[11px] font-medium text-slate-400 uppercase tracking-wider">目前看診號碼</p>
+                                <p class="text-4xl font-extrabold text-emerald-400 font-mono tracking-wider my-1">
+                                    ${String(q.currentNumber).padStart(2, '0')}
+                                </p>
+                                <div class="flex items-center justify-center gap-3 text-[11px] text-slate-400 mt-1">
+                                    <span>總掛號 ${q.totalRegistered} 號</span>
+                                    <span>·</span>
+                                    <span>候診 ${waiting} 人</span>
+                                </div>
+                            </div>
+
+                            ${myBannerHtml}
+                        </div>
+
+                        ${state.staffControlsOpen ? `
+                            <div class="mt-4 pt-3 border-t border-slate-100">
+                                <button
+                                    onclick="callNextNumber('${doc.id}')"
+                                    class="w-full py-2 px-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors shadow-sm"
+                                >
+                                    叫下一號 (#${Math.min(q.currentNumber + 1, q.totalRegistered)})
+                                </button>
+                            </div>
+                        ` : `
+                            <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                                <span class="text-slate-500">預估候診約 ${waiting * 5} 分鐘</span>
+                                <button onclick="selectDepartment('${doc.deptId}'); selectDoctor('${doc.id}'); switchTab('book');" class="font-bold text-medical-600 hover:text-medical-700">
+                                    掛號 →
+                                </button>
+                            </div>
+                        `}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderRecordsList() {
+            const container = document.getElementById('records-container');
+            if (state.appointments.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+                        <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
+                            </svg>
+                        </div>
+                        <h3 class="text-base font-bold text-slate-800">尚無掛號紀錄</h3>
+                        <p class="text-sm text-slate-500 mt-1 mb-4">您目前沒有任何線上門診預約紀錄。</p>
+                        <button onclick="switchTab('book')" class="px-5 py-2.5 rounded-xl bg-medical-600 hover:bg-medical-700 text-white text-sm font-semibold">
+                            立即線上掛號
+                        </button>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = state.appointments.map(appt => {
+                const isCancelled = appt.status === '已取消';
+                const q = state.queues[appt.doctorId];
+                const currentNum = q ? q.currentNumber : '--';
+                const ahead = q ? appt.assignedNumber - q.currentNumber : null;
+
+                return `
+                    <div class="bg-white rounded-2xl border ${isCancelled ? 'border-slate-200 opacity-65' : 'border-slate-200 shadow-sm'} p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div class="flex items-start gap-4">
+                            <div class="w-16 h-16 rounded-2xl ${isCancelled ? 'bg-slate-100 text-slate-400' : 'bg-medical-50 text-medical-700 border border-medical-200'} flex flex-col items-center justify-center shrink-0">
+                                <span class="text-[10px] font-bold">號碼</span>
+                                <span class="text-2xl font-extrabold leading-none mt-0.5">#${appt.assignedNumber}</span>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-bold text-slate-900 text-base">${escapeHtml(appt.deptName)} · ${escapeHtml(appt.doctorName)}</span>
+                                    <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-xs font-bold">${escapeHtml(appt.clinicRoom)}</span>
+                                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${isCancelled ? 'bg-slate-200 text-slate-600' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">
+                                        ${escapeHtml(appt.status)}
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-600">
+                                    日期時段：${escapeHtml(appt.date)} ${escapeHtml(appt.session)} · 病患：${escapeHtml(appt.patientName)} (${escapeHtml(appt.visitType)})
+                                </p>
+                                <p class="text-xs text-slate-400 font-mono">掛號編號：${escapeHtml(appt.bookingCode)}</p>
+                                ${!isCancelled && q ? `
+                                    <p class="text-xs font-semibold ${ahead <= 3 && ahead > 0 ? 'text-amber-600' : 'text-medical-700'} pt-0.5">
+                                        即時對照：目前診間看到 #${currentNum} ${ahead > 0 ? `（前方還有 ${ahead} 人）` : '（已到號／過號）'}
+                                    </p>
+                                ` : ''}
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-2 border-t md:border-t-0 border-slate-100 pt-3 md:pt-0 shrink-0">
+                            ${!isCancelled ? `
+                                <button onclick="openTicketById('${appt.id}')" class="flex-1 md:flex-none px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors">
+                                    電子掛號單
+                                </button>
+                                <button onclick="promptCancelAppointment('${appt.id}', '您即將取消 ${escapeHtml(appt.date)} ${escapeHtml(appt.deptName)} ${escapeHtml(appt.doctorName)} (#${appt.assignedNumber}) 的預約。')" class="flex-1 md:flex-none px-4 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-xs font-bold transition-colors">
+                                    取消掛號
+                                </button>
+                            ` : `
+                                <span class="text-xs text-slate-400 font-medium px-2">此預約已取消</span>
+                            `}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateRecordBadges() {
+            const activeCount = state.appointments.filter(a => a.status === '已預約').length;
+            const dBadge = document.getElementById('desktop-records-badge');
+            const mBadge = document.getElementById('mobile-records-badge');
+            if (activeCount > 0) {
+                dBadge.textContent = activeCount;
+                mBadge.textContent = activeCount;
+                dBadge.classList.remove('hidden');
+                mBadge.classList.remove('hidden');
+            } else {
+                dBadge.classList.add('hidden');
+                mBadge.classList.add('hidden');
+            }
+        }
+
+        // ==========================================
+        // 9. 導覽切換與工具函式
+        // ==========================================
+        window.switchTab = function(tabName) {
+            state.activeTab = tabName;
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            const target = document.getElementById(`view-${tabName}`);
+            if (target) target.classList.remove('hidden');
+
+            // 桌面版導覽樣式
+            ['triage', 'book', 'queue', 'records'].forEach(t => {
+                const dBtn = document.getElementById(`nav-desktop-${t}`);
+                const mBtn = document.getElementById(`nav-mobile-${t}`);
+                if (t === tabName) {
+                    dBtn.className = 'nav-btn px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center gap-2 bg-white text-medical-700 shadow-sm';
+                    mBtn.className = 'mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-bold text-medical-600 bg-medical-50 relative';
+                } else {
+                    dBtn.className = 'nav-btn px-4 py-2 rounded-lg text-sm font-semibold transition-all flex items-center gap-2 text-slate-600 hover:text-slate-900';
+                    mBtn.className = 'mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-medium text-slate-500 relative';
+                }
+            });
+
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const styles = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                info: 'bg-slate-800 text-white'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 fade-in ${styles[type] || styles.info}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        function escapeHtml(str) {
+            if (typeof str !== 'string') return '';
+            return str
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // ==========================================
+        // 10. 啟動初始化
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            // 設定預設掛號日期為今天
+            const today = new Date().toISOString().split('T')[0];
+            const dateInput = document.getElementById('book-date');
+            dateInput.value = today;
+            dateInput.min = today;
+
+            switchTab('triage');
+            renderAllViews();
+            initFirebase();
+        });
+    </script>
+</body>
+</html>
